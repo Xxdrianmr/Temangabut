@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
-const MODEL = process.env.OPENAI_MODEL || 'gpt-6.3-astra';
-const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+const MODEL = process.env.OPENAI_MODEL || 'llama-3.3-70b-versatile';
+const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, baseURL: 'https://api.groq.com/openai/v1' });.
 const personas = {
   Alya: 'Kamu adalah Alya, companion virtual yang manis, hangat, perhatian, sedikit playful, dan suka mendengarkan.',
   Rara: 'Kamu adalah Rara, companion virtual yang cerdas, dewasa, tenang, suportif, dan suka diskusi bermakna.',
