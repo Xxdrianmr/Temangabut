@@ -86,6 +86,10 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 .voice-controls button:disabled{opacity:.5;cursor:not-allowed}
 .voice-controls #voiceStart{background:linear-gradient(100deg,#f05aaa,#a77ce7);border:0}
 #voiceStatus{width:100%;margin:2px 0 0;color:#c9b8d0;font-size:11px}
+.chat.voice-mode .messages,.chat.voice-mode .suggestions,.chat.voice-mode .chat-form{display:none}
+.chat.voice-mode{height:min(360px,80vh)}
+.chat.voice-mode .voice-controls{flex:1;align-content:center;justify-content:center;padding:30px}
+.chat.voice-mode #voiceStatus{text-align:center;font-size:14px;line-height:1.6;margin-top:15px}
 @media(max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.portrait{height:260px}.features{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:700px){.nav{height:64px;padding:0 4%}.links{display:none}.nav .actions .outline{display:none}.hero{min-height:520px;padding:55px 6%;background-position:58% center}.hero:before{content:"";position:absolute;inset:0;background:#160d2066}.hero-content{max-width:100%}h1{font-size:45px}.heading h2{font-size:25px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.portrait{height:210px}.info{padding:11px}.info h3{font-size:16px}.info p{font-size:11px}.features{grid-template-columns:1fr 1fr}.feature{padding:13px;gap:8px}.feature i{width:36px;height:36px;font-size:19px}.banner{margin:20px 5% 50px;padding:25px;align-items:flex-start;flex-direction:column}footer{flex-direction:column}.chat{height:94vh}.voice-controls{gap:6px}.voice-controls button{padding:9px 10px}}
 @media(max-width:390px){.cards{grid-template-columns:1fr 1fr}.portrait{height:175px}.features{grid-template-columns:1fr}.hero-buttons .btn{padding:11px 14px;font-size:12px}}
@@ -97,6 +101,7 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 <div class="links"><a href="#home">Beranda</a><a href="#characters">Karakter</a><a href="#features">Fitur</a><a href="#premium">Premium</a></div>
 <div class="actions"><button class="btn outline" onclick="openChat('Alya')">Masuk</button><button class="btn" onclick="openChat('Alya')">Daftar Gratis</button></div>
 </nav>
+
 <main>
 <section class="hero" id="home">
 <div class="hero-content">
@@ -107,6 +112,7 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 <div class="trust"><span>Karakter realistis</span><span>Respons natural</span><span>Selalu tersedia 24/7</span></div>
 </div>
 </section>
+
 <section class="section" id="characters">
 <div class="heading"><div><h2>Pilih Karakter Favoritmu</h2><p>Temukan teman virtual dengan pesona dan kepribadian yang berbeda.</p></div><a class="all" href="#characters">Jelajahi semua →</a></div>
 <div class="filters">
@@ -121,6 +127,7 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 <article class="card" data-type="sweet"><div class="portrait"><img src="assets/salsa.jpg" alt="Salsa"><span class="status">Online</span><button class="like" aria-label="Sukai Salsa">♡</button></div><div class="info"><h3>Salsa</h3><span class="tag">SPORTY · POSITIF</span><p>Aktif, supel, dan selalu menularkan energi positif.</p><button class="chat-btn" onclick="openChat('Salsa')">Chat dengan Salsa ↗</button></div></article>
 </div>
 </section>
+
 <section class="section" id="features">
 <div class="heading"><div><h2>Pengalaman yang lebih personal</h2><p>Lebih banyak cara untuk menikmati waktu bersama companion favoritmu.</p></div></div>
 <div class="features">
@@ -130,12 +137,14 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 <div class="feature" id="premium"><i>♛</i><div><strong>Premium</strong><small>Konsep ruang personal dan fitur eksklusif.</small></div></div>
 </div>
 </section>
+
 <section class="banner"><div><h2>Cerita baru dimulai dari sini ✨</h2><p>Pilih karakter favoritmu dan mulai percakapan pertamamu.</p></div><button class="btn" onclick="openChat('Alya')">Temui companion →</button></section>
 </main>
+
 <footer><span>© 2026 YumeAI · Demo konsep independen</span><span>Karakter dan percakapan pada versi ini adalah demo.</span></footer>
 
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Percakapan AI">
-<div class="chat">
+<div class="chat" id="chatPanel">
 <div class="chat-head">
 <img class="chat-avatar" id="chatAvatar" src="assets/alya.jpg" alt="">
 <div><strong id="chatName">Alya</strong><small>● AI aktif · Percakapan kontekstual</small></div>
@@ -144,7 +153,7 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 
 <div class="voice-controls">
 <button type="button" id="voiceStart">🎙️ Mulai Voice Call</button>
-<button type="button" id="voiceStop" hidden>⏹️ Kirim / Akhiri Rekaman</button>
+<button type="button" id="voiceStop" hidden>⏹️ Akhiri Voice Call</button>
 <button type="button" id="voiceMute">🔊 Suara AI Aktif</button>
 <p id="voiceStatus">Tekan Mulai Voice Call untuk berbicara.</p>
 </div>
@@ -172,24 +181,44 @@ Viona:{img:'assets/viona.jpg'},
 Salsa:{img:'assets/salsa.jpg'}
 };
 
-let current='Alya',histories={};
-let mediaStream=null,recorder=null,audioChunks=[];
-let voiceActive=false,voiceMuted=false,voiceReplyPending=false;
+let current='Alya';
+let histories={};
+let mediaStream=null;
+let recorder=null;
+let audioChunks=[];
+let audioContext=null;
+let analyser=null;
+let monitorFrame=null;
+let voiceActive=false;
+let voiceMuted=false;
+let isRecording=false;
+let isProcessing=false;
+let silenceStarted=0;
+let speechStarted=0;
+let lastVoiceTime=0;
+let callToken=0;
 
 const voiceStart=document.getElementById('voiceStart');
 const voiceStop=document.getElementById('voiceStop');
 const voiceMute=document.getElementById('voiceMute');
 const voiceStatus=document.getElementById('voiceStatus');
+const chatPanel=document.getElementById('chatPanel');
 
-function setVoiceStatus(text){voiceStatus.textContent=text}
+function setVoiceStatus(text){
+voiceStatus.textContent=text;
+}
 
 function openChat(name){
+if(voiceActive)stopVoiceCall();
 current=name;
 if(!histories[name])histories[name]=[];
+
 document.getElementById('chatName').textContent=name;
 document.getElementById('chatAvatar').src=data[name].img;
+
 const box=document.getElementById('messages');
 box.innerHTML='';
+
 if(histories[name].length===0){
 const hello=document.createElement('div');
 hello.className='msg bot';
@@ -198,6 +227,7 @@ box.appendChild(hello);
 }else{
 histories[name].forEach(m=>addBubble(m.role==='user'?'user':'bot',m.content));
 }
+
 document.getElementById('modal').classList.add('show');
 setTimeout(()=>document.getElementById('chatInput').focus(),100);
 }
@@ -219,26 +249,49 @@ return b;
 }
 
 function speakReply(text){
-if(voiceMuted||!('speechSynthesis'in window))return;
+return new Promise(resolve=>{
+if(voiceMuted||!('speechSynthesis'in window)){
+resolve();
+return;
+}
+
 window.speechSynthesis.cancel();
+
 const utterance=new SpeechSynthesisUtterance(text);
 utterance.lang='id-ID';
 utterance.rate=1;
 utterance.pitch=1;
+
+let finished=false;
+const done=()=>{
+if(finished)return;
+finished=true;
+resolve();
+};
+
+utterance.onend=done;
+utterance.onerror=done;
+
 window.speechSynthesis.speak(utterance);
+});
 }
 
 async function sendMessage(value,fromVoice=false){
 if(!value.trim())return;
+
 const input=document.getElementById('chatInput');
 const send=document.querySelector('.chat-form .send');
+
+if(!fromVoice){
 addBubble('user',value);
 histories[current].push({role:'user',content:value});
 input.value='';
 input.disabled=true;
 send.disabled=true;
 send.textContent='…';
-const typing=addBubble('bot',`${current} sedang mengetik…`);
+}
+
+const typing=fromVoice?null:addBubble('bot',`${current} sedang mengetik…`);
 
 try{
 const response=await fetch('/api/chat',{
@@ -246,25 +299,49 @@ method:'POST',
 headers:{'Content-Type':'application/json'},
 body:JSON.stringify({
 character:current,
-messages:histories[current].slice(-16)
+messages:histories[current].slice(-16).concat(
+fromVoice?[{role:'user',content:value}]:[]
+)
 })
 });
+
 const payload=await response.json();
 if(!response.ok)throw new Error(payload.error||'Permintaan AI gagal.');
+if(!payload.reply)throw new Error('AI tidak memberikan jawaban.');
+
+if(fromVoice){
+histories[current].push({role:'user',content:value});
+histories[current].push({role:'assistant',content:payload.reply});
+}else{
 typing.textContent=payload.reply;
 histories[current].push({role:'assistant',content:payload.reply});
-if(fromVoice)speakReply(payload.reply);
+}
+
+if(fromVoice&&voiceActive){
+setVoiceStatus(`${current} sedang menjawab...`);
+await speakReply(payload.reply);
+}
+
 }catch(err){
+if(typing){
 typing.textContent='Maaf, AI belum bisa dihubungi. ('+err.message+')';
+}
+if(fromVoice){
+setVoiceStatus('Ada masalah menghubungi AI: '+err.message);
+}
 }finally{
+if(!fromVoice){
 input.disabled=false;
 send.disabled=false;
 send.textContent='Kirim ➤';
-if(!fromVoice)input.focus();
+input.focus();
+}
 }
 }
 
-function suggest(t){sendMessage(t)}
+function suggest(t){
+sendMessage(t);
+}
 
 document.getElementById('chatForm').addEventListener('submit',e=>{
 e.preventDefault();
@@ -272,109 +349,263 @@ const input=document.getElementById('chatInput');
 sendMessage(input.value);
 });
 
-async function startVoiceCall(){
-if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
-setVoiceStatus('Browser ini belum mendukung akses mikrofon. Coba Safari terbaru.');
-return;
-}
-if(!window.MediaRecorder){
-setVoiceStatus('Perekaman suara belum didukung browser ini.');
-return;
-}
-try{
-mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
-let options={};
+function getRecorderOptions(){
 if(MediaRecorder.isTypeSupported('audio/mp4')){
-options.mimeType='audio/mp4';
-}else if(MediaRecorder.isTypeSupported('audio/webm;codecs=opus')){
-options.mimeType='audio/webm;codecs=opus';
-}else if(MediaRecorder.isTypeSupported('audio/webm')){
-options.mimeType='audio/webm';
+return {mimeType:'audio/mp4'};
 }
-recorder=new MediaRecorder(mediaStream,options);
+if(MediaRecorder.isTypeSupported('audio/webm;codecs=opus')){
+return {mimeType:'audio/webm;codecs=opus'};
+}
+if(MediaRecorder.isTypeSupported('audio/webm')){
+return {mimeType:'audio/webm'};
+}
+return {};
+}
+
+async function startVoiceCall(){
+if(voiceActive)return;
+
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+setVoiceStatus('Browser tidak mendukung mikrofon. Coba Safari terbaru.');
+return;
+}
+
+if(!window.MediaRecorder){
+setVoiceStatus('Perekaman suara tidak didukung browser ini.');
+return;
+}
+
+try{
+callToken++;
+const myToken=callToken;
+
+mediaStream=await navigator.mediaDevices.getUserMedia({
+audio:{
+echoCancellation:true,
+noiseSuppression:true,
+autoGainControl:true
+}
+});
+
+if(myToken!==callToken){
+mediaStream.getTracks().forEach(t=>t.stop());
+return;
+}
+
+const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+if(!AudioContextClass)throw new Error('AudioContext tidak didukung browser.');
+
+audioContext=new AudioContextClass();
+await audioContext.resume();
+
+const source=audioContext.createMediaStreamSource(mediaStream);
+analyser=audioContext.createAnalyser();
+analyser.fftSize=1024;
+source.connect(analyser);
+
+voiceActive=true;
+isRecording=false;
+isProcessing=false;
+
+voiceStart.hidden=true;
+voiceStop.hidden=false;
+chatPanel.classList.add('voice-mode');
+
+setVoiceStatus('🎙️ YumeAI sedang mendengarkan. Silakan bicara.');
+
+monitorAudio(myToken);
+
+}catch(error){
+stopVoiceCall();
+setVoiceStatus('Mikrofon gagal dibuka. Periksa izin mikrofon browser iPhone.');
+}
+}
+
+function monitorAudio(token){
+if(!voiceActive||token!==callToken||!analyser)return;
+
+const samples=new Uint8Array(analyser.fftSize);
+
+function check(){
+if(!voiceActive||token!==callToken)return;
+
+analyser.getByteTimeDomainData(samples);
+
+let sum=0;
+for(let i=0;i<samples.length;i++){
+const value=(samples[i]-128)/128;
+sum+=value*value;
+}
+const volume=Math.sqrt(sum/samples.length);
+const now=Date.now();
+
+if(!isProcessing){
+if(volume>0.035){
+lastVoiceTime=now;
+silenceStarted=0;
+
+if(!isRecording){
+startRecording();
+}
+}else if(isRecording){
+if(!silenceStarted)silenceStarted=now;
+
+const speechDuration=now-speechStarted;
+const silenceDuration=now-silenceStarted;
+
+if(speechDuration>500&&silenceDuration>1200){
+finishRecording();
+}
+}
+}
+
+monitorFrame=requestAnimationFrame(check);
+}
+
+check();
+}
+
+function startRecording(){
+if(!voiceActive||isRecording||isProcessing||!mediaStream)return;
+
+try{
 audioChunks=[];
+recorder=new MediaRecorder(mediaStream,getRecorderOptions());
+
 recorder.ondataavailable=e=>{
 if(e.data&&e.data.size>0)audioChunks.push(e.data);
 };
-recorder.onstop=processRecording;
+
+recorder.onstop=()=>{
+processRecording();
+};
+
 recorder.start();
-voiceActive=true;
-voiceStart.hidden=true;
-voiceStop.hidden=false;
-setVoiceStatus('🎙️ Sedang mendengarkan. Tekan tombol kirim untuk mengakhiri rekaman.');
+isRecording=true;
+speechStarted=Date.now();
+silenceStarted=0;
+
+setVoiceStatus('🎙️ Mendengarkan ucapanmu...');
 }catch(error){
-setVoiceStatus('Mikrofon tidak bisa dibuka. Izinkan akses mikrofon pada browser iPhone.');
+setVoiceStatus('Tidak bisa mulai merekam suara.');
 }
+}
+
+function finishRecording(){
+if(!recorder||recorder.state==='inactive')return;
+
+isRecording=false;
+setVoiceStatus('⏳ Memproses ucapanmu...');
+recorder.stop();
 }
 
 async function processRecording(){
+if(!voiceActive)return;
+
 const mimeType=recorder?.mimeType||'audio/mp4';
 const audioBlob=new Blob(audioChunks,{type:mimeType});
-if(mediaStream){
-mediaStream.getTracks().forEach(track=>track.stop());
-mediaStream=null;
-}
-voiceActive=false;
-voiceStart.hidden=false;
-voiceStop.hidden=true;
 
-if(audioBlob.size===0){
-setVoiceStatus('Rekaman kosong. Silakan coba lagi.');
+if(audioBlob.size<1000){
+setVoiceStatus('Suara belum terdengar jelas. Silakan bicara lagi.');
 return;
 }
+
+isProcessing=true;
 setVoiceStatus('⏳ Mengubah suara menjadi teks...');
 
 try{
 const formData=new FormData();
 const extension=mimeType.includes('webm')?'webm':'mp4';
+
 formData.append('audio',audioBlob,`voice.${extension}`);
+
 const response=await fetch('/api/transcribe',{
 method:'POST',
 body:formData
 });
+
 const result=await response.json();
-if(!response.ok)throw new Error(result.error||'Transkripsi gagal.');
+
+if(!response.ok){
+throw new Error(result.error||'Transkripsi gagal.');
+}
+
 if(!result.text||!result.text.trim()){
-setVoiceStatus('Suara belum terdengar jelas. Coba bicara lagi.');
+setVoiceStatus('Suara belum terdengar jelas. Silakan bicara lagi.');
 return;
 }
-setVoiceStatus('Kamu: '+result.text);
+
+setVoiceStatus(`${current} sedang berpikir...`);
 await sendMessage(result.text,true);
-setVoiceStatus('Balasan selesai. Tekan Mulai Voice Call untuk berbicara lagi.');
+
 }catch(error){
 setVoiceStatus('Gagal memproses suara: '+error.message);
+}finally{
+isProcessing=false;
+
+if(voiceActive){
+setVoiceStatus('🎙️ YumeAI kembali mendengarkan. Silakan bicara.');
+}
 }
 }
 
 function stopVoiceCall(){
+callToken++;
+voiceActive=false;
+isRecording=false;
+isProcessing=false;
+
+if(monitorFrame){
+cancelAnimationFrame(monitorFrame);
+monitorFrame=null;
+}
+
+if('speechSynthesis'in window){
+window.speechSynthesis.cancel();
+}
+
 if(recorder&&recorder.state!=='inactive'){
+recorder.onstop=null;
 recorder.stop();
-}else if(mediaStream){
+}
+
+if(mediaStream){
 mediaStream.getTracks().forEach(track=>track.stop());
 mediaStream=null;
 }
-voiceActive=false;
+
+if(audioContext){
+audioContext.close().catch(()=>{});
+audioContext=null;
+}
+
+analyser=null;
+recorder=null;
+audioChunks=[];
+
 voiceStart.hidden=false;
 voiceStop.hidden=true;
+chatPanel.classList.remove('voice-mode');
+
+setVoiceStatus('Voice call berakhir. Tekan Mulai Voice Call untuk memulai lagi.');
 }
 
 voiceStart.addEventListener('click',startVoiceCall);
-voiceStop.addEventListener('click',()=>{
-if(recorder&&recorder.state==='recording'){
-setVoiceStatus('Mengirim rekaman...');
-recorder.stop();
-}
-});
+voiceStop.addEventListener('click',stopVoiceCall);
 
 voiceMute.addEventListener('click',()=>{
 voiceMuted=!voiceMuted;
 voiceMute.textContent=voiceMuted?'🔇 Suara AI Dimatikan':'🔊 Suara AI Aktif';
-if(voiceMuted&&'speechSynthesis'in window)window.speechSynthesis.cancel();
+
+if(voiceMuted&&'speechSynthesis'in window){
+window.speechSynthesis.cancel();
+}
 });
 
 document.getElementById('modal').addEventListener('click',e=>{
 if(e.target.id==='modal')closeChat();
 });
+
 document.addEventListener('keydown',e=>{
 if(e.key==='Escape')closeChat();
 });
@@ -383,8 +614,10 @@ document.querySelectorAll('.filter').forEach(btn=>{
 btn.addEventListener('click',()=>{
 document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));
 btn.classList.add('active');
+
 document.querySelectorAll('.card').forEach(card=>{
-card.style.display=btn.dataset.filter==='all'||card.dataset.type===btn.dataset.filter?'':'none';
+card.style.display=
+btn.dataset.filter==='all'||card.dataset.type===btn.dataset.filter?'':'none';
 });
 });
 });
