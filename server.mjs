@@ -1,6 +1,6 @@
 
 import http from 'node:http';
-import OpenAI from 'openai';
+import OpenAI, { toFile } from 'openai';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,11 +42,106 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 
+async function readRequestBuffer(req, maxBytes) {
+  const chunks = [];
+  let total = 0;
+
+  for await (const chunk of req) {
+    total += chunk.length;
+
+    if (total > maxBytes) {
+      const error = new Error('Ukuran file terlalu besar.');
+      error.status = 413;
+      throw error;
+    }
+
+    chunks.push(chunk);
+  }
+
+  return Buffer.concat(chunks);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
 
   if (req.method === 'GET' && url.pathname === '/api/health') {
     return json(res, 200, { ok: true, model: MODEL });
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/transcribe') {
+    if (!process.env.OPENAI_API_KEY) {
+      return json(res, 503, {
+        error: 'OPENAI_API_KEY belum diatur pada environment server.'
+      });
+    }
+
+    try {
+      const contentType = req.headers['content-type'] || '';
+      const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i);
+      const boundary = boundaryMatch?.[1] || boundaryMatch?.[2];
+
+      if (!boundary) {
+        return json(res, 400, { error: 'Format rekaman tidak valid.' });
+      }
+
+      const body = await readRequestBuffer(req, 20 * 1024 * 1024);
+      const headerEnd = body.indexOf(Buffer.from('\r\n\r\n'));
+
+      if (headerEnd < 0) {
+        return json(res, 400, { error: 'Data audio tidak ditemukan.' });
+      }
+
+      const headers = body.subarray(0, headerEnd).toString('utf8');
+      const fileStart = headerEnd + 4;
+      const fileEnd = body.indexOf(
+        Buffer.from(`\r\n--${boundary}`),
+        fileStart
+      );
+
+      if (fileEnd < 0) {
+        return json(res, 400, { error: 'Rekaman tidak terbaca.' });
+      }
+
+      const audioBuffer = body.subarray(fileStart, fileEnd);
+      const filenameMatch = headers.match(/filename="([^"]+)"/i);
+      const typeMatch = headers.match(/Content-Type:\s*([^\r\n]+)/i);
+
+      if (!filenameMatch || audioBuffer.length === 0) {
+        return json(res, 400, { error: 'File rekaman kosong.' });
+      }
+
+      const audioType = (typeMatch?.[1] || 'audio/mp4').trim();
+      const extension = audioType.includes('webm') ? 'webm'
+        : audioType.includes('ogg') ? 'ogg'
+        : audioType.includes('wav') ? 'wav'
+        : audioType.includes('mpeg') ? 'mp3'
+        : 'mp4';
+
+      const audioFile = await toFile(
+        audioBuffer,
+        `voice.${extension}`,
+        { type: audioType }
+      );
+
+      const result = await client.audio.transcriptions.create({
+        file: audioFile,
+        model: 'whisper-large-v3-turbo',
+        language: 'id'
+      });
+
+      return json(res, 200, {
+        text: result.text || ''
+      });
+
+    } catch (error) {
+      console.error('Transcription error:', error?.message || error);
+
+      return json(res, error?.status || 500, {
+        error: error?.status === 413
+          ? 'Rekaman terlalu besar. Coba bicara lebih singkat.'
+          : 'Gagal mengenali suara. Periksa koneksi dan konfigurasi Groq.'
+      });
+    }
   }
 
   if (req.method === 'POST' && url.pathname === '/api/chat') {
@@ -57,16 +152,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     try {
-      let raw = '';
-
-      for await (const chunk of req) {
-        raw += chunk;
-        if (raw.length > 20000) {
-          return json(res, 413, { error: 'Pesan terlalu besar.' });
-        }
-      }
-
-      const body = JSON.parse(raw || '{}');
+      const buffer = await readRequestBuffer(req, 20000);
+      const body = JSON.parse(buffer.toString('utf8') || '{}');
       const character = String(body.character || 'Alya');
 
       if (!personas[character]) {
