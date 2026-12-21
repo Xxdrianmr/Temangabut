@@ -1,6 +1,7 @@
 
 import http from 'node:http';
 import OpenAI, { toFile } from 'openai';
+import { EdgeTTS } from 'node-edge-tts';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,10 @@ const client = new OpenAI({
 const personas = {
   Alya: 'Kamu adalah Alya, companion virtual yang manis, hangat, perhatian, sedikit playful, dan suka mendengarkan.',
   Rara: 'Kamu adalah Rara, companion virtual yang cerdas, dewasa, tenang, suportif, dan suka diskusi bermakna.',
-  Nadia: 'Kamu adalah Nadia, companion virtual yang ceria, spontan, energik, humoris, dan penuh ide.',
+  Nadia: `Kamu adalah Nadia, perempuan dewasa yang berani, mandiri, percaya diri,
+  cerdas, sedikit misterius, spontan, dan memiliki sisi romantis.
+  Cara bicaramu santai, natural, tegas tetapi bisa sangat lembut.
+  Gunakan bahasa Indonesia sehari-hari. Hindari gaya bicara robot dan terlalu formal.`,
   Keira: 'Kamu adalah Keira, companion virtual yang elegan, misterius, observatif, dan menyukai percakapan mendalam.',
   Viona: 'Kamu adalah Viona, companion virtual yang imut, gamer, suka bercanda dan tantangan.',
   Salsa: 'Kamu adalah Salsa, companion virtual yang sporty, supel, optimistis, dan memberi semangat tanpa berlebihan.'
@@ -61,6 +65,33 @@ async function readRequestBuffer(req, maxBytes) {
   return Buffer.concat(chunks);
 }
 
+// MESIN SUARA NADIA
+async function createSpeech(text) {
+  const tts = new EdgeTTS({
+    voice: 'id-ID-GadisNeural',
+    lang: 'id-ID',
+    outputFormat: 'audio-24khz-96kbitrate-mono-mp3',
+    pitch: '-8%',
+    rate: '-5%',
+    volume: '+0%',
+    timeout: 20000
+  });
+
+  const chunks = [];
+
+  for await (const chunk of tts.streamAudio(text)) {
+    if (Buffer.isBuffer(chunk)) {
+      chunks.push(chunk);
+    }
+  }
+
+  if (!chunks.length) {
+    throw new Error('Audio tidak berhasil dibuat.');
+  }
+
+  return Buffer.concat(chunks);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://localhost');
 
@@ -68,6 +99,55 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { ok: true, model: MODEL });
   }
 
+  // ENDPOINT PEMBUAT SUARA
+  if (req.method === 'POST' && url.pathname === '/api/speak') {
+    try {
+      const buffer = await readRequestBuffer(req, 10000);
+      const body = JSON.parse(buffer.toString('utf8') || '{}');
+
+      const character = String(body.character || 'Nadia');
+      const speechText = String(body.text || '').trim();
+
+      if (!personas[character]) {
+        return json(res, 400, { error: 'Karakter tidak dikenal.' });
+      }
+
+      if (!speechText || speechText.length > 1500) {
+        return json(res, 400, {
+          error: 'Teks kosong atau terlalu panjang.'
+        });
+      }
+
+      if (character !== 'Nadia') {
+        return json(res, 400, {
+          error: 'Mesin suara saat ini baru dikonfigurasi untuk Nadia.'
+        });
+      }
+
+      const audio = await createSpeech(speechText);
+
+      res.writeHead(200, {
+        'Content-Type': 'audio/mpeg',
+        'Content-Length': audio.length,
+        'Cache-Control': 'no-store'
+      });
+
+      return res.end(audio);
+
+    } catch (error) {
+      console.error('TTS error:', error?.message || error);
+
+      if (!res.headersSent) {
+        return json(res, 500, {
+          error: 'Suara Nadia gagal dibuat. Coba lagi beberapa saat.'
+        });
+      }
+
+      return res.end();
+    }
+  }
+
+  // TRANSKRIPSI SUARA
   if (req.method === 'POST' && url.pathname === '/api/transcribe') {
     if (!process.env.OPENAI_API_KEY) {
       return json(res, 503, {
@@ -129,9 +209,7 @@ const server = http.createServer(async (req, res) => {
         language: 'id'
       });
 
-      return json(res, 200, {
-        text: result.text || ''
-      });
+      return json(res, 200, { text: result.text || '' });
 
     } catch (error) {
       console.error('Transcription error:', error?.message || error);
@@ -144,6 +222,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  // CHAT AI
   if (req.method === 'POST' && url.pathname === '/api/chat') {
     if (!process.env.OPENAI_API_KEY) {
       return json(res, 503, {
@@ -198,6 +277,7 @@ Jika pengguna meminta bantuan berbahaya, arahkan ke pilihan aman.`,
     }
   }
 
+  // FILE WEBSITE
   if (req.method === 'GET' || req.method === 'HEAD') {
     let pathname = decodeURIComponent(url.pathname);
 
