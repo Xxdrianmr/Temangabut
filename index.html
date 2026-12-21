@@ -91,7 +91,7 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 .chat.voice-mode .voice-controls{flex:1;align-content:center;justify-content:center;padding:30px}
 .chat.voice-mode #voiceStatus{text-align:center;font-size:14px;line-height:1.6;margin-top:15px}
 @media(max-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}.portrait{height:260px}.features{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:700px){.nav{height:64px;padding:0 4%}.links{display:none}.nav .actions .outline{display:none}.hero{min-height:520px;padding:55px 6%;background-position:58% center}.hero:before{content:"";position:absolute;inset:0;background:#160d2066}.hero-content{max-width:100%}h1{font-size:45px}.heading h2{font-size:25px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.portrait{height:210px}.info{padding:11px}.info h3{font-size:16px}.info p{font-size:11px}.features{grid-template-columns:1fr 1fr}.feature{padding:13px;gap:8px}.feature i{width:36px;height:36px;font-size:19px}.banner{margin:20px 5% 50px;padding:25px;align-items:flex-start;flex-direction:column}footer{flex-direction:column}.chat{height:94vh}.voice-controls{gap:6px}.voice-controls button{padding:9px 10px}}
+@media(max-width:700px){.nav{height:64px;padding:0 4%}.links{display:none}.nav .actions .outline{display:none}.hero{min-height:520px;padding:55px 6%;background-position:58% center;background-image:linear-gradient(90deg,#160d20dd,#160d2077),url('assets/hero.jpg')}.hero:before{content:"";position:absolute;inset:0;background:#160d2066}.hero-content{max-width:100%}h1{font-size:45px}.heading h2{font-size:25px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.portrait{height:210px}.info{padding:11px}.info h3{font-size:16px}.info p{font-size:11px}.features{grid-template-columns:1fr 1fr}.feature{padding:13px;gap:8px}.feature i{width:36px;height:36px;font-size:19px}.banner{margin:20px 5% 50px;padding:25px;align-items:flex-start;flex-direction:column}footer{flex-direction:column}.chat{height:94vh}.voice-controls{gap:6px}.voice-controls button{padding:9px 10px}}
 @media(max-width:390px){.cards{grid-template-columns:1fr 1fr}.portrait{height:175px}.features{grid-template-columns:1fr}.hero-buttons .btn{padding:11px 14px;font-size:12px}}
 </style>
 </head>
@@ -150,14 +150,12 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 <div><strong id="chatName">Alya</strong><small>● AI aktif · Percakapan kontekstual</small></div>
 <button class="close" onclick="closeChat()">✕</button>
 </div>
-
 <div class="voice-controls">
 <button type="button" id="voiceStart">🎙️ Mulai Voice Call</button>
 <button type="button" id="voiceStop" hidden>⏹️ Akhiri Voice Call</button>
 <button type="button" id="voiceMute">🔊 Suara AI Aktif</button>
 <p id="voiceStatus">Tekan Mulai Voice Call untuk berbicara.</p>
 </div>
-
 <div class="messages" id="messages"><div class="msg bot">Hai! Senang akhirnya bisa ngobrol denganmu. 💗</div></div>
 <div class="suggestions">
 <button onclick="suggest('Apa kabar hari ini?')">Apa kabar?</button>
@@ -195,8 +193,9 @@ let isRecording=false;
 let isProcessing=false;
 let silenceStarted=0;
 let speechStarted=0;
-let lastVoiceTime=0;
 let callToken=0;
+let speechUnlocked=false;
+let availableVoices=[];
 
 const voiceStart=document.getElementById('voiceStart');
 const voiceStop=document.getElementById('voiceStop');
@@ -206,6 +205,48 @@ const chatPanel=document.getElementById('chatPanel');
 
 function setVoiceStatus(text){
 voiceStatus.textContent=text;
+}
+
+/* Muat daftar suara dari browser */
+function loadVoices(){
+if(!('speechSynthesis' in window))return;
+availableVoices=window.speechSynthesis.getVoices()||[];
+}
+
+if('speechSynthesis' in window){
+loadVoices();
+window.speechSynthesis.onvoiceschanged=loadVoices;
+}
+
+/* Dipanggil langsung dari sentuhan tombol Mulai Voice Call */
+function unlockSpeech(){
+if(!('speechSynthesis' in window))return false;
+
+try{
+const synth=window.speechSynthesis;
+synth.cancel();
+
+const primer=new SpeechSynthesisUtterance(' ');
+primer.lang='id-ID';
+primer.volume=0;
+primer.rate=1;
+
+primer.onend=()=>{
+speechUnlocked=true;
+};
+
+primer.onerror=()=>{
+speechUnlocked=false;
+};
+
+synth.speak(primer);
+synth.resume();
+speechUnlocked=true;
+return true;
+}catch(error){
+speechUnlocked=false;
+return false;
+}
 }
 
 function openChat(name){
@@ -248,6 +289,7 @@ box.scrollTop=box.scrollHeight;
 return b;
 }
 
+/* Membacakan jawaban AI */
 function speakReply(text){
 return new Promise(resolve=>{
 if(voiceMuted||!('speechSynthesis'in window)){
@@ -255,13 +297,26 @@ resolve();
 return;
 }
 
-window.speechSynthesis.cancel();
+const synth=window.speechSynthesis;
+synth.cancel();
 
 const utterance=new SpeechSynthesisUtterance(text);
 utterance.lang='id-ID';
-utterance.rate=1;
+utterance.rate=0.95;
 utterance.pitch=1;
+utterance.volume=1;
 
+/* Utamakan suara Indonesia jika tersedia */
+const voices=synth.getVoices();
+const indonesianVoice=voices.find(v=>
+v.lang&&v.lang.toLowerCase().replace('_','-').startsWith('id')
+);
+
+if(indonesianVoice){
+utterance.voice=indonesianVoice;
+}
+
+/* Jika suara Indonesia tidak tersedia, browser memilih suara default */
 let finished=false;
 const done=()=>{
 if(finished)return;
@@ -270,9 +325,25 @@ resolve();
 };
 
 utterance.onend=done;
-utterance.onerror=done;
+utterance.onerror=(event)=>{
+console.error('Speech synthesis error:',event.error);
+done();
+};
 
-window.speechSynthesis.speak(utterance);
+try{
+synth.resume();
+synth.speak(utterance);
+
+/* Deteksi jika browser sama sekali tidak memulai suara */
+setTimeout(()=>{
+if(!finished&&synth.paused){
+synth.resume();
+}
+},500);
+}catch(error){
+console.error('Gagal memutar suara:',error);
+done();
+}
 });
 }
 
@@ -328,6 +399,7 @@ typing.textContent='Maaf, AI belum bisa dihubungi. ('+err.message+')';
 }
 if(fromVoice){
 setVoiceStatus('Ada masalah menghubungi AI: '+err.message);
+throw err;
 }
 }finally{
 if(!fromVoice){
@@ -365,6 +437,14 @@ return {};
 async function startVoiceCall(){
 if(voiceActive)return;
 
+/* Buka akses audio ketika masih berada dalam aksi sentuhan pengguna */
+if(!('speechSynthesis' in window)){
+setVoiceStatus('Browser ini tidak mendukung fitur suara AI.');
+return;
+}
+
+unlockSpeech();
+
 if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
 setVoiceStatus('Browser tidak mendukung mikrofon. Coba Safari terbaru.');
 return;
@@ -378,6 +458,8 @@ return;
 try{
 callToken++;
 const myToken=callToken;
+
+setVoiceStatus('Meminta izin mikrofon...');
 
 mediaStream=await navigator.mediaDevices.getUserMedia({
 audio:{
@@ -416,6 +498,7 @@ setVoiceStatus('🎙️ YumeAI sedang mendengarkan. Silakan bicara.');
 monitorAudio(myToken);
 
 }catch(error){
+console.error('Voice call error:',error);
 stopVoiceCall();
 setVoiceStatus('Mikrofon gagal dibuka. Periksa izin mikrofon browser iPhone.');
 }
@@ -441,7 +524,6 @@ const now=Date.now();
 
 if(!isProcessing){
 if(volume>0.035){
-lastVoiceTime=now;
 silenceStarted=0;
 
 if(!isRecording){
@@ -487,6 +569,7 @@ silenceStarted=0;
 
 setVoiceStatus('🎙️ Mendengarkan ucapanmu...');
 }catch(error){
+console.error(error);
 setVoiceStatus('Tidak bisa mulai merekam suara.');
 }
 }
@@ -538,14 +621,17 @@ return;
 setVoiceStatus(`${current} sedang berpikir...`);
 await sendMessage(result.text,true);
 
-}catch(error){
-setVoiceStatus('Gagal memproses suara: '+error.message);
-}finally{
-isProcessing=false;
-
 if(voiceActive){
 setVoiceStatus('🎙️ YumeAI kembali mendengarkan. Silakan bicara.');
 }
+
+}catch(error){
+console.error('Voice processing error:',error);
+if(voiceActive){
+setVoiceStatus('Gagal memproses suara: '+error.message);
+}
+}finally{
+isProcessing=false;
 }
 }
 
@@ -566,7 +652,7 @@ window.speechSynthesis.cancel();
 
 if(recorder&&recorder.state!=='inactive'){
 recorder.onstop=null;
-recorder.stop();
+try{recorder.stop();}catch(error){}
 }
 
 if(mediaStream){
