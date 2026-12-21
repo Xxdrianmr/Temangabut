@@ -121,7 +121,7 @@ footer{padding:25px 6%;border-top:1px solid var(--line);display:flex;justify-con
 <div class="cards" id="cards">
 <article class="card" data-type="sweet"><div class="portrait"><img src="assets/alya.jpg" alt="Alya"><span class="status">Online</span><button class="like" aria-label="Sukai Alya">♡</button></div><div class="info"><h3>Alya</h3><span class="tag">MANIS · PERHATIAN</span><p>Ramah, penuh perhatian, dan suka menemanimu bercerita.</p><button class="chat-btn" onclick="openChat('Alya')">Chat dengan Alya ↗</button></div></article>
 <article class="card" data-type="smart"><div class="portrait"><img src="assets/rara.jpg" alt="Rara"><span class="status">Online</span><button class="like" aria-label="Sukai Rara">♡</button></div><div class="info"><h3>Rara</h3><span class="tag">CERDAS · DEWASA</span><p>Pendengar yang baik, tenang, dan suka obrolan bermakna.</p><button class="chat-btn" onclick="openChat('Rara')">Chat dengan Rara ↗</button></div></article>
-<article class="card" data-type="cheerful"><div class="portrait"><img src="assets/nadia.jpg" alt="Nadia"><span class="status">Online</span><button class="like" aria-label="Sukai Nadia">♡</button></div><div class="info"><h3>Nadia</h3><span class="tag">CERIA · ENERGETIK</span><p>Spontan, hangat, dan selalu punya ide kejutan.</p><button class="chat-btn" onclick="openChat('Nadia')">Chat dengan Nadia ↗</button></div></article>
+<article class="card" data-type="cheerful"><div class="portrait"><img src="assets/nadia.jpg" alt="Nadia"><span class="status">Online</span><button class="like" aria-label="Sukai Nadia">♡</button></div><div class="info"><h3>Nadia</h3><span class="tag">DEWASA · PERCAYA DIRI</span><p>Berani, mandiri, spontan, dan punya sisi romantis.</p><button class="chat-btn" onclick="openChat('Nadia')">Chat dengan Nadia ↗</button></div></article>
 <article class="card" data-type="smart"><div class="portrait"><img src="assets/keira.jpg" alt="Keira"><span class="status">Online</span><button class="like" aria-label="Sukai Keira">♡</button></div><div class="info"><h3>Keira</h3><span class="tag">ELEGAN · MISTERIUS</span><p>Penuh rasa ingin tahu dan suka percakapan mendalam.</p><button class="chat-btn" onclick="openChat('Keira')">Chat dengan Keira ↗</button></div></article>
 <article class="card" data-type="cheerful"><div class="portrait"><img src="assets/viona.jpg" alt="Viona"><span class="status">Online</span><button class="like" aria-label="Sukai Viona">♡</button></div><div class="info"><h3>Viona</h3><span class="tag">IMUT · GAMER</span><p>Suka game, humor ringan, dan tantangan seru.</p><button class="chat-btn" onclick="openChat('Viona')">Chat dengan Viona ↗</button></div></article>
 <article class="card" data-type="sweet"><div class="portrait"><img src="assets/salsa.jpg" alt="Salsa"><span class="status">Online</span><button class="like" aria-label="Sukai Salsa">♡</button></div><div class="info"><h3>Salsa</h3><span class="tag">SPORTY · POSITIF</span><p>Aktif, supel, dan selalu menularkan energi positif.</p><button class="chat-btn" onclick="openChat('Salsa')">Chat dengan Salsa ↗</button></div></article>
@@ -196,6 +196,8 @@ let speechStarted=0;
 let callToken=0;
 let speechUnlocked=false;
 let availableVoices=[];
+let currentAudio=null;
+let currentAudioUrl=null;
 
 const voiceStart=document.getElementById('voiceStart');
 const voiceStop=document.getElementById('voiceStop');
@@ -207,7 +209,20 @@ function setVoiceStatus(text){
 voiceStatus.textContent=text;
 }
 
-/* Muat daftar suara dari browser */
+function stopCurrentAudio(){
+if(currentAudio){
+currentAudio.pause();
+currentAudio.removeAttribute('src');
+currentAudio.load();
+currentAudio=null;
+}
+if(currentAudioUrl){
+URL.revokeObjectURL(currentAudioUrl);
+currentAudioUrl=null;
+}
+}
+
+/* Muat suara browser untuk karakter selain Nadia */
 function loadVoices(){
 if(!('speechSynthesis' in window))return;
 availableVoices=window.speechSynthesis.getVoices()||[];
@@ -218,27 +233,17 @@ loadVoices();
 window.speechSynthesis.onvoiceschanged=loadVoices;
 }
 
-/* Dipanggil langsung dari sentuhan tombol Mulai Voice Call */
 function unlockSpeech(){
 if(!('speechSynthesis' in window))return false;
-
 try{
 const synth=window.speechSynthesis;
 synth.cancel();
-
 const primer=new SpeechSynthesisUtterance(' ');
 primer.lang='id-ID';
 primer.volume=0;
 primer.rate=1;
-
-primer.onend=()=>{
-speechUnlocked=true;
-};
-
-primer.onerror=()=>{
-speechUnlocked=false;
-};
-
+primer.onend=()=>{speechUnlocked=true;};
+primer.onerror=()=>{speechUnlocked=false;};
 synth.speak(primer);
 synth.resume();
 speechUnlocked=true;
@@ -289,10 +294,75 @@ box.scrollTop=box.scrollHeight;
 return b;
 }
 
-/* Membacakan jawaban AI */
-function speakReply(text){
+/* Nadia memakai audio MP3 dari server.
+   Karakter lain masih memakai suara browser. */
+async function speakReply(text){
+if(voiceMuted)return;
+
+if(current==='Nadia'){
+const token=callToken;
+try{
+setVoiceStatus('🔊 Nadia sedang menyiapkan suaranya...');
+
+const response=await fetch('/api/speak',{
+method:'POST',
+headers:{'Content-Type':'application/json'},
+body:JSON.stringify({
+character:'Nadia',
+text:text
+})
+});
+
+if(!response.ok){
+let message='Suara Nadia gagal dibuat.';
+try{
+const errorData=await response.json();
+message=errorData.error||message;
+}catch(error){}
+throw new Error(message);
+}
+
+const audioBlob=await response.blob();
+
+if(!voiceActive||token!==callToken||voiceMuted)return;
+
+stopCurrentAudio();
+currentAudioUrl=URL.createObjectURL(audioBlob);
+currentAudio=new Audio(currentAudioUrl);
+currentAudio.preload='auto';
+currentAudio.playsInline=true;
+
+await new Promise((resolve,reject)=>{
+const audio=currentAudio;
+let finished=false;
+
+const done=()=>{
+if(finished)return;
+finished=true;
+resolve();
+};
+
+audio.onended=done;
+audio.onerror=()=>reject(new Error('Audio Nadia tidak bisa diputar.'));
+
+audio.play().then(()=>{
+setVoiceStatus('🔊 Nadia sedang berbicara...');
+}).catch(reject);
+});
+
+return;
+
+}catch(error){
+console.error('Nadia TTS error:',error);
+if(!voiceActive||token!==callToken||voiceMuted)return;
+setVoiceStatus('Suara server bermasalah. Mencoba suara cadangan...');
+stopCurrentAudio();
+}
+}
+
+/* Suara cadangan browser */
 return new Promise(resolve=>{
-if(voiceMuted||!('speechSynthesis'in window)){
+if(!('speechSynthesis'in window)){
 resolve();
 return;
 }
@@ -302,21 +372,16 @@ synth.cancel();
 
 const utterance=new SpeechSynthesisUtterance(text);
 utterance.lang='id-ID';
-utterance.rate=0.95;
-utterance.pitch=1;
+utterance.rate=current==='Nadia'?0.91:0.95;
+utterance.pitch=current==='Nadia'?0.85:1;
 utterance.volume=1;
 
-/* Utamakan suara Indonesia jika tersedia */
 const voices=synth.getVoices();
 const indonesianVoice=voices.find(v=>
 v.lang&&v.lang.toLowerCase().replace('_','-').startsWith('id')
 );
+if(indonesianVoice)utterance.voice=indonesianVoice;
 
-if(indonesianVoice){
-utterance.voice=indonesianVoice;
-}
-
-/* Jika suara Indonesia tidak tersedia, browser memilih suara default */
 let finished=false;
 const done=()=>{
 if(finished)return;
@@ -325,23 +390,13 @@ resolve();
 };
 
 utterance.onend=done;
-utterance.onerror=(event)=>{
-console.error('Speech synthesis error:',event.error);
-done();
-};
+utterance.onerror=done;
 
 try{
 synth.resume();
 synth.speak(utterance);
-
-/* Deteksi jika browser sama sekali tidak memulai suara */
-setTimeout(()=>{
-if(!finished&&synth.paused){
-synth.resume();
-}
-},500);
 }catch(error){
-console.error('Gagal memutar suara:',error);
+console.error('Browser TTS error:',error);
 done();
 }
 });
@@ -437,7 +492,6 @@ return {};
 async function startVoiceCall(){
 if(voiceActive)return;
 
-/* Buka akses audio ketika masih berada dalam aksi sentuhan pengguna */
 if(!('speechSynthesis' in window)){
 setVoiceStatus('Browser ini tidak mendukung fitur suara AI.');
 return;
@@ -525,16 +579,11 @@ const now=Date.now();
 if(!isProcessing){
 if(volume>0.035){
 silenceStarted=0;
-
-if(!isRecording){
-startRecording();
-}
+if(!isRecording)startRecording();
 }else if(isRecording){
 if(!silenceStarted)silenceStarted=now;
-
 const speechDuration=now-speechStarted;
 const silenceDuration=now-silenceStarted;
-
 if(speechDuration>500&&silenceDuration>1200){
 finishRecording();
 }
@@ -566,7 +615,6 @@ recorder.start();
 isRecording=true;
 speechStarted=Date.now();
 silenceStarted=0;
-
 setVoiceStatus('🎙️ Mendengarkan ucapanmu...');
 }catch(error){
 console.error(error);
@@ -576,7 +624,6 @@ setVoiceStatus('Tidak bisa mulai merekam suara.');
 
 function finishRecording(){
 if(!recorder||recorder.state==='inactive')return;
-
 isRecording=false;
 setVoiceStatus('⏳ Memproses ucapanmu...');
 recorder.stop();
@@ -599,7 +646,6 @@ setVoiceStatus('⏳ Mengubah suara menjadi teks...');
 try{
 const formData=new FormData();
 const extension=mimeType.includes('webm')?'webm':'mp4';
-
 formData.append('audio',audioBlob,`voice.${extension}`);
 
 const response=await fetch('/api/transcribe',{
@@ -608,10 +654,7 @@ body:formData
 });
 
 const result=await response.json();
-
-if(!response.ok){
-throw new Error(result.error||'Transkripsi gagal.');
-}
+if(!response.ok)throw new Error(result.error||'Transkripsi gagal.');
 
 if(!result.text||!result.text.trim()){
 setVoiceStatus('Suara belum terdengar jelas. Silakan bicara lagi.');
@@ -650,6 +693,8 @@ if('speechSynthesis'in window){
 window.speechSynthesis.cancel();
 }
 
+stopCurrentAudio();
+
 if(recorder&&recorder.state!=='inactive'){
 recorder.onstop=null;
 try{recorder.stop();}catch(error){}
@@ -683,8 +728,9 @@ voiceMute.addEventListener('click',()=>{
 voiceMuted=!voiceMuted;
 voiceMute.textContent=voiceMuted?'🔇 Suara AI Dimatikan':'🔊 Suara AI Aktif';
 
-if(voiceMuted&&'speechSynthesis'in window){
-window.speechSynthesis.cancel();
+if(voiceMuted){
+if('speechSynthesis'in window)window.speechSynthesis.cancel();
+stopCurrentAudio();
 }
 });
 
